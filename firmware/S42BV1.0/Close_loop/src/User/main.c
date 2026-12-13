@@ -1369,9 +1369,10 @@ void Output(int32_t theta,uint8_t effort)
   int16_t angle_1;
   int16_t angle_2;
 		
-  float phase_multiplier=12.5f;//
 
-  angle_1=Mod(phase_multiplier*theta,4096);//
+  /* angle_1 = (12.5*theta) mod 4096, in integer math (no soft-float on the
+     Cortex-M0). 12.5*8192 = 25*4096, so theta can be reduced mod 8192 first. */
+  angle_1=(Mod(theta,8192)*25/2)%4096;//
   angle_2=angle_1+1024;
   if(angle_2>4096)
     angle_2-=4096;
@@ -1415,7 +1416,7 @@ void OneStep(void)
   else 
     stepnumber-=1;
   
-  Output(81.92f*stepnumber,80);
+  Output(stepnumber*8192/100,80);   //81.92*stepnumber in integer math
   LL_mDelay(10);
 }
 //

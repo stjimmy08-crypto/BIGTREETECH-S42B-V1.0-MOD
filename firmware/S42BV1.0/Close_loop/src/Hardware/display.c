@@ -450,7 +450,7 @@ void Motor_data_dis(void)
             temp[4]='-';
             e_temp=-e;
         }
-        e_temp=e_temp*0.021972*100;
+        e_temp=e_temp*21972/10000;          //e_temp*0.021972*100 in integer math
         e_a =e_temp/100;                    //
         e_b =e_temp%100;                    //
         //e_b =(e_temp -e_a) *100;        //
