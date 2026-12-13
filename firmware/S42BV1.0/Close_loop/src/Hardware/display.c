@@ -275,25 +275,19 @@ void Oled_display(void)
                                         OLED_ShowString(16,0,"3000");
                                         OLED_ShowString(16,16,"3100");
                                         OLED_ShowString(16,32,"3200");
-                                        OLED_ShowString(16,48,"3300");
+                                        OLED_ShowString(16,48,"    ");
                                 break ;
                                 case 31:Currents_Set=248;
                                         OLED_ShowString(16,0,"3100");
                                         OLED_ShowString(16,16,"3200");
-                                        OLED_ShowString(16,32,"3300");
+                                        OLED_ShowString(16,32,"    ");
                                         OLED_ShowString(16,48,"    ");
                                 break ;
-                                case 32:Currents_Set=255;
+                                case 32:Currents_Set=255;   //3200 mA = PWM full scale, the maximum
                                         OLED_ShowString(16,0,"3200");
-                                        OLED_ShowString(16,16,"3300");
-                                        OLED_ShowString(16,32,"    ");
-//                                                OLED_ShowString(16,48,"1400");
-                                break ;
-                                case 33:Currents_Set=255;
-                                        OLED_ShowString(16,0,"3300");
                                         OLED_ShowString(16,16,"    ");
-//                                                OLED_ShowString(16,32,"1300");
-//                                                OLED_ShowString(16,48,"1400");
+                                        OLED_ShowString(16,32,"    ");
+                                        OLED_ShowString(16,48,"    ");
                                 break ;
                             default :break ;
                             }
@@ -366,19 +360,11 @@ void Oled_display(void)
                     }
                     else if(Second_Menu == 5){                              //dir
                         switch(Menu_Num5_item){
-                            case 0: if(dir2_once_flag ==1 ){
-                                        dir2_once_flag=0;
-                                        dir1_once_flag=1;
-                                        Dir_Enable =0x11;
-                                    }
+                            case 0: Dir_Enable =0x11;       //Hight CW  -> Motor_Dir=1
                                     OLED_ShowString(16,0,"Hight CW ");
                                     OLED_ShowString(16,16,"Hight CCW");
                                 break;
-                            case 1: if(dir1_once_flag == 1){//
-                                        dir1_once_flag=0;
-                                        dir2_once_flag=1;
-                                        Dir_Enable =0x22;
-                                    }
+                            case 1: Dir_Enable =0x22;       //Hight CCW -> Motor_Dir=0
                                     OLED_ShowString(16,0,"Hight CCW");
                                     OLED_ShowString(16,16,"         ");
                                 break;
@@ -422,7 +408,7 @@ void Oled_display(void)
 //
 void Motor_data_dis(void)
 {
-    uint8_t temp[17]={0};
+    uint8_t temp[18]={0};
     //int32_t deg_temp=0;
      uint32_t e_temp=0;
     static uint16_t e_a=0,e_b=0;
@@ -450,7 +436,7 @@ void Motor_data_dis(void)
             temp[4]='-';
             e_temp=-e;
         }
-        e_temp=e_temp*0.021972*100;
+        e_temp=e_temp*21972/10000;          //e_temp*0.021972*100 in integer math
         e_a =e_temp/100;                    //
         e_b =e_temp%100;                    //
         //e_b =(e_temp -e_a) *100;        //

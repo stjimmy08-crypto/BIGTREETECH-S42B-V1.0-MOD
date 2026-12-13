@@ -1,5 +1,7 @@
 #include "usart.h"
 
+#define PID_GAIN_MAX    999         //kp/ki/kd limit (larger kp overflows the PID output)
+
 #define H_ENABLE_STATUS   "Enable =%d \r\n"
 #define L_ENABLE_STATUS   "!Enable =%d \r\n"
 #define CCW_DIR           "Dir =%d, CCW\r\n"
@@ -97,6 +99,7 @@ void usart_Receive_Process(void)
     static uint8_t t;
 //    uint32_t Temporary_val=0;
     uint16_t CRC_val=0;
+    uint8_t store=0;                    //1 = a setting changed, save it to flash
     if(Communications_Process_flag){
         Communications_Process_flag=0;
         if(Uart_CRC_flag ){                                   //   
@@ -124,72 +127,91 @@ void usart_Receive_Process(void)
                 value_Temp|= Rx1_buff[5];
                 if(Rx1_buff[3]>=0xA0 && Rx1_buff[3]<=0xBF){
                     switch(Rx1_buff[3]){         //
+                        /* Writes: values are validated; only a valid write is
+                           applied and stored in flash (store=1). */
                         case 0xA0:
-                                kp = value_Temp;
-                                table1[11]=kp;
-                                //printf("new kp = %d\r\n",kp);
-                                UART1_SendStr("new kp =");
-                                Uart_Data_Conversion(kp,3);
-                                UART1_SendStr(Charbuff);
-                                UART1_SendStr("\r\n");    
-                        break;
                         case 0xA1:
-                                ki = value_Temp;
-                                table1[12]=ki;
-                               // printf("new ki = %d\r\n",ki);
-                                UART1_SendStr("new ki =");
-                                Uart_Data_Conversion(ki,2);
+                        case 0xA2:
+                                if(value_Temp<0 || value_Temp>PID_GAIN_MAX){
+                                    UART1_SendStr("Value out of range (0-999)\r\n");
+                                    break;
+                                }
+                                if(Rx1_buff[3]==0xA0){
+                                    kp = value_Temp; table1[11]=kp;
+                                    UART1_SendStr("new kp =");
+                                }else if(Rx1_buff[3]==0xA1){
+                                    ki = value_Temp; table1[12]=ki;
+                                    UART1_SendStr("new ki =");
+                                }else{
+                                    kd = value_Temp; table1[13]=kd;
+                                    UART1_SendStr("new kd =");
+                                }
+                                Uart_Data_Conversion(value_Temp,3);
                                 UART1_SendStr(Charbuff);
                                 UART1_SendStr("\r\n");
+                                store=1;
                             break;
-                        case 0xA2: kd = value_Temp;
-                                table1[13]=kd;
-                              //  printf("new kd = %d\r\n",kd);
-                                UART1_SendStr("new kd =");
-                                Uart_Data_Conversion(kd,3);
-                                UART1_SendStr(Charbuff);
-                                UART1_SendStr("\r\n");
-                            break;
-                        case 0xA3:      //set Current 
-                                Currents = (value_Temp/100)<<3;
-                                Menu_Num2_item = Currents>>3;
-                        
+                        case 0xA3:      //set Current in mA, 0-3200 (3200 = PWM full scale)
+                                if(value_Temp<0 || value_Temp>3200){
+                                    UART1_SendStr("Current out of range (0-3200 mA)\r\n");
+                                    break;
+                                }
+                                Menu_Num2_item = value_Temp/100;
+                                Currents = (Menu_Num2_item>=32) ? 255 : (Menu_Num2_item<<3);
                                 table1[1]=Currents;
                                 table1[2]=Menu_Num2_item;
+                                UART1_SendStr("Current set\r\n");
+                                store=1;
                             break;                                      //
-                        case 0xA4:
+                        case 0xA4:      //set Microstep: 2, 4, 8, 16 or 32
+                                switch(value_Temp){
+                                    case 2:  Menu_Num3_item =0; break;
+                                    case 4:  Menu_Num3_item =1; break;
+                                    case 8:  Menu_Num3_item =2; break;
+                                    case 16: Menu_Num3_item =3; break;
+                                    case 32: Menu_Num3_item =4; break;
+                                    default:
+                                        UART1_SendStr("Microstep must be 2,4,8,16,32\r\n");
+                                        value_Temp=0;
+                                    break;
+                                }
+                                if(value_Temp==0) break;
                                 PID_Cal_value_init();                   /**/
                                 stepangle = 64/value_Temp;
-                                //stepangle =Microstep_Set;              //
                                 table1[3]=stepangle;                    //
-                                switch(stepangle & 0x3e){
-                                    case 0x02:Menu_Num3_item =4;  break;
-                                    case 0x04:Menu_Num3_item =3;  break;
-                                    case 0x08:Menu_Num3_item =2;  break;
-                                    case 0x10:Menu_Num3_item =1;  break;
-                                    case 0x20:Menu_Num3_item =0;  break;
-                                    default: Menu_Num3_item =3; break;
-                                }
                                 table1[4]=Menu_Num3_item;
+                                UART1_SendStr("Microstep set\r\n");
+                                store=1;
                             break;
                         case 0xA5:
-                                PID_Cal_value_init();                               //
                                 if(0xaa == value_Temp){
                                     Motor_ENmode_flag=0;Menu_Num4_item=1;           //
                                 }else if(0x55 == value_Temp) {
                                     Motor_ENmode_flag=1;Menu_Num4_item=0;
+                                }else{
+                                    UART1_SendStr("Enable value must be 0x55 or 0xAA\r\n");
+                                    break;
                                 }
+                                PID_Cal_value_init();                               //
                                 table1[5]=Motor_ENmode_flag;                        //
                                 table1[6]=Menu_Num4_item;
+                                UART1_SendStr("Enable set\r\n");
+                                store=1;
                             break; 
                         case 0xA6:                                                  //
                                 if(0x11 == value_Temp){
                                     Motor_Dir=1;Menu_Num5_item=0;                   //
                                 }else if(0x22 == value_Temp) {
                                     Motor_Dir=0;Menu_Num5_item=1;
+                                }else{
+                                    UART1_SendStr("Dir value must be 0x11 or 0x22\r\n");
+                                    break;
                                 }
+                                Apply_Motor_Dir();
                                 table1[7]=Motor_Dir;                                //
                                 table1[8]=Menu_Num5_item;
+                                UART1_SendStr("Dir set\r\n");
+                                store=1;
                             break; 
                         case 0xB0: if((Rx1_buff[4]==0xaa) && (Rx1_buff[5]== 0xaa)){                     //
                                     t=1;
@@ -198,7 +220,7 @@ void usart_Receive_Process(void)
                                     UART1_SendStr(Charbuff);
                                     UART1_SendStr("\r\n");
                                     UART1_SendStr("I ---- ki =");
-                                    Uart_Data_Conversion(ki,2);
+                                    Uart_Data_Conversion(ki,3);
                                     UART1_SendStr(Charbuff);
                                     UART1_SendStr("\r\n");
                                     UART1_SendStr("D ---- kd =");
@@ -287,7 +309,7 @@ void usart_Receive_Process(void)
                     UART1_SendStr("Function Code err\r\n");
                 }
                 //
-                if(t!=1){
+                if(store){
                     flash_store_flag=1;
                     //ART1_SendStr(Charbuff);
                     //UART1_SendStr("\r\n");
@@ -422,7 +444,11 @@ void USART1_IRQHandler(void)
 //    uint8_t bb;
     if(USART1->ISR & (1<<5))// //LL_USART_IsActiveFlag_IDLE
     {
-        Rx1_buff[Receive_Count++]= USART1->RDR;             //
+        uint8_t rx_byte = USART1->RDR;                      //
+        if(Receive_Count < sizeof(Rx1_buff))
+            Rx1_buff[Receive_Count++]= rx_byte;             //
+        else
+            Receive_Count = sizeof(Rx1_buff) + 1;           //Overflow: mark frame as invalid
         
 //        bb=USART1->RDR; 
 //        USART1->TDR=bb;// 
@@ -430,7 +456,8 @@ void USART1_IRQHandler(void)
     else if(LL_USART_IsActiveFlag_IDLE(USART1) == 1){
         LL_USART_ClearFlag_IDLE(USART1);                    //
         //Receive_finish_flag=1;
-        if((Rx1_buff[0]==0xfe)&&(Rx1_buff[1]==0xfe)&&(Rx1_buff[Receive_Count-1]==0x16))//                                
+        if((Receive_Count>=3)&&(Receive_Count<=sizeof(Rx1_buff))&&
+           (Rx1_buff[0]==0xfe)&&(Rx1_buff[1]==0xfe)&&(Rx1_buff[Receive_Count-1]==0x16))//                                
         {
 //            LL_USART_Disable(USART1);                   //
             NVIC_DisableIRQ(USART1_IRQn);
@@ -465,6 +492,7 @@ void PID_Cal_value_init(void)
     yw=0;
     e=0;
     u=0;
+    iterm=0;
     dterm=0;
     wrap_count=0;
     //LL_TIM_SetCounter(TIM1,0);

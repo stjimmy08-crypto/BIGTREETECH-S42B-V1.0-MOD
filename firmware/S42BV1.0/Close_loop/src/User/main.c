@@ -11,6 +11,13 @@
 #include "oled.h"
 #include "display.h"
 #include "usart.h"
+#include "splash.h"
+
+//Boot splash screen: set SPLASH_TIME_MS to 0 to disable it.
+//Change the image with buildroot/scripts/make_splash.py
+#ifndef SPLASH_TIME_MS
+#define SPLASH_TIME_MS          2000
+#endif
 
 //sin cos  
 const int16_t sin_1[] = 
@@ -276,6 +283,7 @@ const int16_t sin_1[] =
 #define STM32_FLASH_BASE        0x8000000           //SOC Flash Base Address 
 #define Data_Store_Arrdess      0x8007C00           //Flash data storage Address 
 #define MENU_NUM                7                   //Number of submenus 
+#define CURRENT_MENU_MAX        32                  //Last "Motor mA" item: 3200 mA (Currents=255, PWM full scale)
 static void LL_Init(void);
 void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
@@ -310,6 +318,7 @@ void CalibrateEncoder(void);
 void KeyScan(void);
 void Prompt_show(void);
 void restart_init(void);
+void Apply_Motor_Dir(void);
 
 int16_t kp=30;                //
 int16_t ki=10;                //
@@ -510,6 +519,11 @@ int main(void)
     SystemClock_Config();
     MX_GPIO_Init();                           
     OLED_Init();                                
+#if SPLASH_TIME_MS > 0
+    OLED_ShowBitmap(splash_bmp);                //Boot splash screen
+    LL_mDelay(SPLASH_TIME_MS);
+    OLED_Clear();
+#endif
     OLED_ShowString(0,0,"Oled Init...OK");
     MX_SPI1_Init();
     MX_TIM3_Init();
@@ -552,12 +566,27 @@ int main(void)
         
         stepangle=table1[3];             
         Menu_Num3_item=table1[4];        
+        switch(stepangle){              //Only 32,16,8,4,2 are valid (microstep 2..32)
+            case 32: Menu_Num3_item=0; break;
+            case 16: Menu_Num3_item=1; break;
+            case 8:  Menu_Num3_item=2; break;
+            case 4:  Menu_Num3_item=3; break;
+            case 2:  Menu_Num3_item=4; break;
+            default: stepangle=4; Menu_Num3_item=3; break;
+        }
         
         Motor_ENmode_flag =table1[5];    
         Menu_Num4_item= table1[6];  
         
         Motor_Dir =table1[7];            
         Menu_Num5_item =table1[8];
+        /* Keep the menus consistent with the stored values: older firmware
+           saved Motor_Dir=1 with menu item 1 ("CCW") after calibration.
+           Item 0 = "Hight CW" = Motor_Dir 1, item 1 = "Hight CCW" = Motor_Dir 0 */
+        Motor_Dir = (Motor_Dir != 0);
+        Menu_Num5_item = Motor_Dir ? 0 : 1;
+        if(Menu_Num2_item > CURRENT_MENU_MAX)
+            Menu_Num2_item = CURRENT_MENU_MAX;
         
 //        Motor_Dir =table1[9];           
 //        Menu_Num5_item =table1[10];
@@ -587,6 +616,7 @@ int main(void)
     UART1_SendStr("MX_USART1_UART_Init OK\r\n");
     
     MX_TIM1_Init();                                             //Tim1  Init
+    Apply_Motor_Dir();              //Set the count direction from the current DIR level
     MX_TIM6_Init();                                             //Tim6  Init 
     MX_IWDG_Init();                                             //Idog  Init
     while(1)
@@ -667,6 +697,13 @@ int main(void)
 
     }
 }
+//Set the TIM1 count direction from the current DIR pin level and Motor_Dir.
+//The EXTI line 1 handler does this on every DIR edge; triggering it by
+//software also covers power-up and a Motor_Dir change with DIR held static.
+void Apply_Motor_Dir(void)
+{
+    LL_EXTI_GenerateSWI_0_31(LL_EXTI_LINE_1);
+}
 //Restart init 
 void restart_init(void)
 {
@@ -708,7 +745,7 @@ void KeyScan(void)
                     }
                     else if(Second_Menu==2){                //
                             Menu_Num2_item++;
-                            if(Menu_Num2_item>33)
+                            if(Menu_Num2_item>CURRENT_MENU_MAX)
                                 Menu_Num2_item=0;
                     }
                     else if(Second_Menu==3){                //
@@ -881,6 +918,7 @@ void KeyScan(void)
                                         //if(Dir_Enable ==0x11 || Dir_Enable==0x22){
                                             Dir_Enable=0;
                                         //}
+                                        Apply_Motor_Dir();
                                         flash_store_flag =1;//
                                         table1[7]=Motor_Dir;                    //
                                         table1[8]=Menu_Num5_item;
@@ -1309,9 +1347,20 @@ void SetModeCheck(void)
 	  LL_mDelay(200);	
     } 
   }	
-  if(Calibration_flag !=0xAA){
-loop: if(CAL==0)
+  if(Calibration_flag !=0xAA || Second_Calibrate_flag ==1){
+    /* First calibration: DIP switch 4 (CAL) must be ON (manual, FAQ 3).
+       Recalibration from the menu: no switch needed. */
+    if(CAL==0 || Second_Calibrate_flag ==1){
         CalibrateEncoder();
+    }
+    else{
+        OLED_Clear();
+        OLED_ShowString(0,16,"Turn DIP 4 (CAL)");
+        OLED_ShowString(0,32,"ON and try again");
+        LL_mDelay(2500);
+        OLED_Clear();
+        Menu_update_flag=1;
+    }
         if(1 != Second_Calibrate_flag){
           if((SET1==1)&&(SET2==1))//
             stepangle=16;//
@@ -1322,10 +1371,6 @@ loop: if(CAL==0)
           else
             stepangle=2;//
         }
-    }
-    else if(Calibration_flag == 0xAA && Second_Calibrate_flag ==1){
-//      Second_Calibrate_flag=0;
-      goto loop;
     }
     if(CLOSE==0 )//|| Motor_mode==0
     {//
@@ -1369,9 +1414,10 @@ void Output(int32_t theta,uint8_t effort)
   int16_t angle_1;
   int16_t angle_2;
 		
-  float phase_multiplier=12.5f;//
 
-  angle_1=Mod(phase_multiplier*theta,4096);//
+  /* angle_1 = (12.5*theta) mod 4096, in integer math (no soft-float on the
+     Cortex-M0). 12.5*8192 = 25*4096, so theta can be reduced mod 8192 first. */
+  angle_1=(Mod(theta,8192)*25/2)%4096;//
   angle_2=angle_1+1024;
   if(angle_2>4096)
     angle_2-=4096;
@@ -1415,7 +1461,7 @@ void OneStep(void)
   else 
     stepnumber-=1;
   
-  Output(81.92f*stepnumber,80);
+  Output(stepnumber*8192/100,80);   //81.92*stepnumber in integer math
   LL_mDelay(10);
 }
 //
@@ -1486,6 +1532,7 @@ uint8_t FlashErasePage(uint32_t paddr)
   res=FlashWaitDone(0X5FFF);
   if(res==0)
   {
+    FLASH->SR = FLASH_SR_EOP | FLASH_SR_PGERR | FLASH_SR_WRPRTERR; //clear old flags (write 1 to clear)
     FLASH->CR|=1<<1; 
     FLASH->AR=paddr; 
     FLASH->CR|=1<<6; 
@@ -1535,6 +1582,7 @@ void FlashErase32K(void)
 uint8_t FlashWriteHalfWord(uint32_t faddr,uint16_t dat)
 {
   uint8_t  res;
+  FLASH->SR = FLASH_SR_EOP | FLASH_SR_PGERR | FLASH_SR_WRPRTERR; //clear old flags (write 1 to clear)
   res=FlashWaitDone(0XFF);
   if(res==0)
   {
@@ -1640,7 +1688,7 @@ void CalibrateEncoder(void)
       lastencoderReading=currentencoderReading;
     }
     encoderReading=encoderReading/10;
-    if(encoderReading>16384)
+    if(encoderReading>=16384)
       encoderReading-=16384;
     else if(encoderReading<0)
       encoderReading+=16384;
@@ -1669,7 +1717,7 @@ void CalibrateEncoder(void)
       lastencoderReading=currentencoderReading;
     }
     encoderReading=encoderReading/10;
-    if(encoderReading>16384)
+    if(encoderReading>=16384)
       encoderReading-=16384;
     else if(encoderReading<0)
       encoderReading+=16384;
@@ -1703,6 +1751,8 @@ void CalibrateEncoder(void)
 	ticks=fullStepReadings[(i+1)%200]-fullStepReadings[i%200];
     if(ticks<-15000) 
       ticks+=16384;         
+    else if(ticks>15000)
+      ticks-=16384;
     if(i==iStart) 
 	{ 
       for(int32_t j=jStart;j<ticks;j++) 
@@ -1739,7 +1789,7 @@ void CalibrateEncoder(void)
     table1[1] =128;table1[2] =16;
     table1[3] =4;table1[4] =3;
     table1[5] =0;table1[6] =1;
-    table1[7] =1;table1[8] =1;
+    table1[7] =1;table1[8] =0;
     table1[11]=kp;                  //
     table1[12]=ki;
     table1[13]=kd;

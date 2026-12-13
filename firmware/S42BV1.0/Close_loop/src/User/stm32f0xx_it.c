@@ -56,25 +56,12 @@ void EXTI2_3_IRQHandler(void)
   if (LL_EXTI_IsActiveFlag_0_31(LL_EXTI_LINE_2) != RESET)
   {
     LL_EXTI_ClearFlag_0_31(LL_EXTI_LINE_2);
-      
-	if(ENIN==1)
-	  enmode=1;
-	else{
-	  enmode=0;
-      LL_TIM_OC_SetCompareCH1(TIM3,0);  
-	  LL_TIM_OC_SetCompareCH2(TIM3,0);  
-	}
-    
-    if(ENIN==0)
-        enmode=1;
-    else{
-        enmode=0;
-        LL_TIM_OC_SetCompareCH1(TIM3,0);  
-        LL_TIM_OC_SetCompareCH2(TIM3,0);   
-    }
+    /* EN pin: handled by polling in the main loop (it honours the active
+       level chosen in the EnablePin menu and re-initialises the PID through
+       restart_init()). The previous code here set enmode twice with opposite
+       logic; EXTI line 2 is not configured, so nothing else to do. */
   }
 }
-
 
 void TIM6_IRQHandler(void)
 {
