@@ -1640,7 +1640,7 @@ void CalibrateEncoder(void)
       lastencoderReading=currentencoderReading;
     }
     encoderReading=encoderReading/10;
-    if(encoderReading>16384)
+    if(encoderReading>=16384)
       encoderReading-=16384;
     else if(encoderReading<0)
       encoderReading+=16384;
@@ -1669,7 +1669,7 @@ void CalibrateEncoder(void)
       lastencoderReading=currentencoderReading;
     }
     encoderReading=encoderReading/10;
-    if(encoderReading>16384)
+    if(encoderReading>=16384)
       encoderReading-=16384;
     else if(encoderReading<0)
       encoderReading+=16384;
@@ -1703,6 +1703,8 @@ void CalibrateEncoder(void)
 	ticks=fullStepReadings[(i+1)%200]-fullStepReadings[i%200];
     if(ticks<-15000) 
       ticks+=16384;         
+    else if(ticks>15000)
+      ticks-=16384;
     if(i==iStart) 
 	{ 
       for(int32_t j=jStart;j<ticks;j++) 

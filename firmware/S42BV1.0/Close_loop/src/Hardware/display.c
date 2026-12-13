@@ -422,7 +422,7 @@ void Oled_display(void)
 //
 void Motor_data_dis(void)
 {
-    uint8_t temp[17]={0};
+    uint8_t temp[18]={0};
     //int32_t deg_temp=0;
      uint32_t e_temp=0;
     static uint16_t e_a=0,e_b=0;

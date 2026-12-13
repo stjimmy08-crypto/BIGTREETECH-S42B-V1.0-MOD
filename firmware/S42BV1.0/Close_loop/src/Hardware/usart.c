@@ -422,7 +422,11 @@ void USART1_IRQHandler(void)
 //    uint8_t bb;
     if(USART1->ISR & (1<<5))// //LL_USART_IsActiveFlag_IDLE
     {
-        Rx1_buff[Receive_Count++]= USART1->RDR;             //
+        uint8_t rx_byte = USART1->RDR;                      //
+        if(Receive_Count < sizeof(Rx1_buff))
+            Rx1_buff[Receive_Count++]= rx_byte;             //
+        else
+            Receive_Count = sizeof(Rx1_buff) + 1;           //Overflow: mark frame as invalid
         
 //        bb=USART1->RDR; 
 //        USART1->TDR=bb;// 
@@ -430,7 +434,8 @@ void USART1_IRQHandler(void)
     else if(LL_USART_IsActiveFlag_IDLE(USART1) == 1){
         LL_USART_ClearFlag_IDLE(USART1);                    //
         //Receive_finish_flag=1;
-        if((Rx1_buff[0]==0xfe)&&(Rx1_buff[1]==0xfe)&&(Rx1_buff[Receive_Count-1]==0x16))//                                
+        if((Receive_Count>=3)&&(Receive_Count<=sizeof(Rx1_buff))&&
+           (Rx1_buff[0]==0xfe)&&(Rx1_buff[1]==0xfe)&&(Rx1_buff[Receive_Count-1]==0x16))//                                
         {
 //            LL_USART_Disable(USART1);                   //
             NVIC_DisableIRQ(USART1_IRQn);
@@ -465,6 +470,7 @@ void PID_Cal_value_init(void)
     yw=0;
     e=0;
     u=0;
+    iterm=0;
     dterm=0;
     wrap_count=0;
     //LL_TIM_SetCounter(TIM1,0);

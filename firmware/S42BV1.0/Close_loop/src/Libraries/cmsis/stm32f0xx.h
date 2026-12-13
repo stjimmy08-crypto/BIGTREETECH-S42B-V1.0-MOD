@@ -218,9 +218,8 @@ typedef enum
   * @}
   */
 
-#if !defined (USE_HAL_DRIVER)
- #include "stm32f0xx_hal.h"
-#endif /* USE_HAL_DRIVER */
+/* This project only uses the LL drivers: the HAL header is intentionally not
+   included, whether or not the build system defines USE_HAL_DRIVER. */
 
 
 #ifdef __cplusplus
