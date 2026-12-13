@@ -256,6 +256,7 @@ extern volatile uint8_t close_loop1_flag ;      //
 extern volatile uint8_t close_loop2_flag ;
 
 extern void Output(int32_t theta,uint8_t effort);
+extern void Apply_Motor_Dir(void);
 extern uint16_t ReadValue(uint16_t RegValue);
 extern uint16_t ReadAngle(void);
 
