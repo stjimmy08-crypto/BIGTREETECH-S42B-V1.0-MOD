@@ -11,6 +11,13 @@
 #include "oled.h"
 #include "display.h"
 #include "usart.h"
+#include "splash.h"
+
+//Boot splash screen: set SPLASH_TIME_MS to 0 to disable it.
+//Change the image with buildroot/scripts/make_splash.py
+#ifndef SPLASH_TIME_MS
+#define SPLASH_TIME_MS          2000
+#endif
 
 //sin cos  
 const int16_t sin_1[] = 
@@ -510,6 +517,11 @@ int main(void)
     SystemClock_Config();
     MX_GPIO_Init();                           
     OLED_Init();                                
+#if SPLASH_TIME_MS > 0
+    OLED_ShowBitmap(splash_bmp);                //Boot splash screen
+    LL_mDelay(SPLASH_TIME_MS);
+    OLED_Clear();
+#endif
     OLED_ShowString(0,0,"Oled Init...OK");
     MX_SPI1_Init();
     MX_TIM3_Init();
