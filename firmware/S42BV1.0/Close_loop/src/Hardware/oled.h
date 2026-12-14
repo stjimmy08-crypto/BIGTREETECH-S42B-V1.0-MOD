@@ -17,6 +17,7 @@ void OLED_Display_Off(void);
 void OLED_Refresh_Gram(void);					   
 							   		    
 void OLED_Init(void);
+void OLED_Reconfig(void);
 void OLED_Clear(void);
 void OLED_DrawPoint(uint8_t x,uint8_t y,uint8_t t);
 void OLED_ShowBitmap(const uint8_t *bmp);					
