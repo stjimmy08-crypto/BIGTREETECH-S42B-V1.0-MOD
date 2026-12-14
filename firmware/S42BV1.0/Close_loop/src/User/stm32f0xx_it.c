@@ -68,6 +68,9 @@ void TIM6_IRQHandler(void)
   if(LL_TIM_IsActiveFlag_UPDATE(TIM6) == 1)
   {
 	LL_TIM_ClearFlag_UPDATE(TIM6);
+    if(Oled_refresh_count < 0xFFFF){
+        Oled_refresh_count++;
+    }
 	LL_IWDG_ReloadCounter(IWDG);//
     if(enmode==1)
 	{

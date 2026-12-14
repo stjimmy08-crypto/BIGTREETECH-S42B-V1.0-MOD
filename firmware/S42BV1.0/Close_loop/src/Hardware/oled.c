@@ -227,43 +227,53 @@ void OLED_Showword(uint8_t x,uint8_t y,uint8_t *num,uint8_t mode)
 }
 */
 
-//SSD1306					    
+//SSD1306 configuration (everything except "display off"), see OLED_Init()
+static const uint8_t oled_config[]={
+	0xD5,80,        //clock divide ratio / oscillator frequency
+	0xA8,0x3F,      //multiplex ratio 1/64
+	0xD3,0x00,      //display offset 0
+	0x40,           //display start line 0
+	0x8D,0x14,      //charge pump on
+	0x20,0x02,      //page addressing mode
+	0xA1,           //segment remap
+	0xC0,           //COM scan direction
+	0xDA,0x12,      //COM pins configuration
+	0x81,0xEF,      //contrast
+	0xD9,0xf1,      //pre-charge period
+	0xDB,0x30,      //VCOMH deselect level
+	0x2E,           //scrolling off
+	0xA4,           //display follows RAM
+	0xA6,           //normal (not inverted) display
+	0xAF            //display on
+};
+
+static void OLED_Send_Config(void)
+{
+	uint8_t i;
+	for(i=0;i<sizeof(oled_config);i++)
+		OLED_WR_Byte(oled_config[i],OLED_CMD);
+}
+
+//SSD1306
 void OLED_Init(void)
-{ 	 
-    
+{
 	OLED_RST_L;			  		//
 	LL_mDelay(100);
 	OLED_RST_H; 
-	OLED_WR_Byte(0xAE,OLED_CMD);//
-	OLED_WR_Byte(0xD5,OLED_CMD);//,
-	OLED_WR_Byte(80,OLED_CMD);  //
-	OLED_WR_Byte(0xA8,OLED_CMD);//
-	OLED_WR_Byte(0X3F,OLED_CMD);//(1/64) 
-	OLED_WR_Byte(0xD3,OLED_CMD);//
-	OLED_WR_Byte(0X00,OLED_CMD);//
-
-	OLED_WR_Byte(0x40,OLED_CMD);// [5:0]
-												    
-	OLED_WR_Byte(0x8D,OLED_CMD);//
-	OLED_WR_Byte(0x14,OLED_CMD);//bit2，
-	OLED_WR_Byte(0x20,OLED_CMD);//
-	OLED_WR_Byte(0x02,OLED_CMD);//[1:0],;;1
-	OLED_WR_Byte(0xA1,OLED_CMD);//,bit0:0,0->0;1,0->127;
-	OLED_WR_Byte(0xC0,OLED_CMD);//;bit3[N-;N:
-	OLED_WR_Byte(0xDA,OLED_CMD);//
-	OLED_WR_Byte(0x12,OLED_CMD);//[5:4]
-		 
-	OLED_WR_Byte(0x81,OLED_CMD);//
-	OLED_WR_Byte(0xEF,OLED_CMD);//1~255; 
-	OLED_WR_Byte(0xD9,OLED_CMD);//
-	OLED_WR_Byte(0xf1,OLED_CMD);//[3:0],PHASE 1;[7:4],PHASE 2;
-	OLED_WR_Byte(0xDB,OLED_CMD);// 
-	OLED_WR_Byte(0x30,OLED_CMD);//[6:4] 000,0.65*vcc;001,0.77*vcc;011,0.83*vcc;
-	OLED_WR_Byte(0xA4,OLED_CMD);//;bit0:1,;0,
-	OLED_WR_Byte(0xA6,OLED_CMD);//;bit0:1,;0,	    						   
-	OLED_WR_Byte(0xAF,OLED_CMD);//
+	OLED_WR_Byte(0xAE,OLED_CMD);//display off
+	OLED_Send_Config();
 	LL_mDelay(100);
 	OLED_Clear();
+}
+
+//Re-send the configuration and redraw the screen from OLED_GRAM, without
+//clearing it or turning the display off. Called periodically from the main
+//loop so the display recovers by itself if electrical noise corrupts the
+//controller settings (scroll, COM pins, multiplex... changed by a glitch).
+void OLED_Reconfig(void)
+{
+	OLED_Send_Config();
+	OLED_Refresh_Gram();
 }  
 
 

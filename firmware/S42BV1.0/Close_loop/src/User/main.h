@@ -229,6 +229,7 @@ extern uint8_t start_measu_V_flag;
 extern uint8_t measure_once_flag;
 
 extern volatile uint8_t flash_store_flag;
+extern volatile uint16_t Oled_refresh_count;
 extern uint16_t table1[14];                    //
 
 extern uint8_t Rx1_buff[8];

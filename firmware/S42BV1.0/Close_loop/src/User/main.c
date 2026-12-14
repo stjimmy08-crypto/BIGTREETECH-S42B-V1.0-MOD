@@ -402,7 +402,8 @@ volatile uint8_t close_loop2_flag =0;
 
 volatile uint8_t flash_store_flag=0;    //
 uint16_t table1[14];                    //
-volatile uint8_t Reset_status_flag=0;                    
+volatile uint8_t Reset_status_flag=0;
+volatile uint16_t Oled_refresh_count=0;    //TIM6 ticks (100 us) since the last OLED_Reconfig()                    
 
 uint8_t Receive_Count=0;                //    
 uint8_t Rx1_temp_num=0;                 //
@@ -694,6 +695,10 @@ int main(void)
         KeyScan();                                      
         Oled_display();                                 
         Motor_data_dis();                               
+        if(Oled_refresh_count >= 10000){                //every ~1 s
+            Oled_refresh_count = 0;
+            OLED_Reconfig();                            //self-heal the display after noise
+        }
 
     }
 }
